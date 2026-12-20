@@ -1,0 +1,42 @@
+version: 2
+project_name: agweather
+
+before:
+  hooks:
+    - go mod verify
+    - go test -mod=readonly ./...
+
+builds:
+  - id: agweather
+    main: ./cmd/agweather
+    binary: agweather
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath, -mod=readonly]
+    ldflags:
+      - -s -w
+      - -X github.com/dl-alexandre/cli-tools/version.Version={{.Version}}
+      - -X github.com/dl-alexandre/cli-tools/version.GitCommit={{.Commit}}
+      - -X github.com/dl-alexandre/cli-tools/version.BuildTime={{.Date}}
+
+archives:
+  - name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"
+    formats: [tar.gz]
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  disable: true
+
+release:
+  github:
+    owner: dl-alexandre
+    name: agweather-cli
+  header: |
+    Agricultural weather reports, provider comparisons and irrigation estimates.
+
+    Install with `brew install dl-alexandre/tap/agweather`.

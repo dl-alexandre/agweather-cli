@@ -1,0 +1,4 @@
+/agweather
+/build/
+*.test
+/dist/
