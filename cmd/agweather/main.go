@@ -127,6 +127,7 @@ func (c cli) run(cmd string, now time.Time, sources weather.Sources, out, diag i
 		if len(report.Days) == 0 || report.Site.Name == "" {
 			return errors.New("expected an agweather snapshot")
 		}
+		report.ScreenRain()
 		return printReport(out, diag, report, true, c.Format)
 	}
 	catalog := weather.DefaultCatalog()
@@ -249,9 +250,20 @@ func printReport(out, diag io.Writer, r weather.Report, compare bool, format str
 	if _, err := fmt.Fprintf(out, "%s · %s (mm) · %d/%d days covered\n", r.Site.Name, r.Metric, r.Covered, len(r.Days)); err != nil {
 		return err
 	}
+	anomalies := 0
+	for _, d := range r.Days {
+		if d.Anomaly != "" {
+			anomalies++
+		}
+	}
 	t := table(out)
 	if _, err := fmt.Fprint(t, "DATE\tMM\tSOURCE"); err != nil {
 		return err
+	}
+	if anomalies > 0 {
+		if _, err := fmt.Fprint(t, "\tREVIEW"); err != nil {
+			return err
+		}
 	}
 	if compare {
 		if _, err := fmt.Fprint(t, "\tOBSERVATIONS (mm)"); err != nil {
@@ -272,6 +284,11 @@ func printReport(out, diag io.Writer, r weather.Report, compare bool, format str
 		}
 		if _, err := fmt.Fprintf(t, "%s\t%s\t%s", day.Date, mm, source); err != nil {
 			return err
+		}
+		if anomalies > 0 {
+			if _, err := fmt.Fprint(t, "\t", day.Anomaly); err != nil {
+				return err
+			}
 		}
 		if compare {
 			var cells []string
@@ -296,8 +313,13 @@ func printReport(out, diag io.Writer, r weather.Report, compare bool, format str
 	if err := t.Flush(); err != nil {
 		return err
 	}
+	if anomalies > 0 {
+		if _, err := fmt.Fprintf(out, "Rainfall review flags: %d. Dry NOAA windows exclude the fallback. Unverified amounts are included.\n", anomalies); err != nil {
+			return err
+		}
+	}
 	if hasNOAA {
-		if _, err := fmt.Fprintln(out, "NOAA uses station observation days and is shown for comparison only."); err != nil {
+		if _, err := fmt.Fprintln(out, "NOAA observation days can differ. NOAA never supplies the selected amount."); err != nil {
 			return err
 		}
 	}

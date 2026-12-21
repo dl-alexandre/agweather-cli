@@ -103,3 +103,34 @@ func TestInvalidOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestScreenLegacyRainfall(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "legacy.json")
+	input := `{"site":{"name":"smith-river"},"metric":"precipitation","days":[
+	{"date":"2026-06-20","observations":[
+	{"station":{"provider":"CIMIS","id":"263"},"mm":0},
+	{"station":{"provider":"CDEC","id":"DR2"},"mm":68.326}],
+	"selected":{"station":{"provider":"CIMIS","id":"263"},"mm":0}}]}`
+	if err := os.WriteFile(f, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := invoke(t, weather.Sources{}, "show", f)
+	if err != nil || !strings.Contains(out, "gauge_disagreement") || !strings.Contains(out, "68.326") || !strings.Contains(out, "Period total 0 mm") {
+		t.Fatal(out, err)
+	}
+	data, err := invoke(t, weather.Sources{}, "show", f, "--format", "json")
+	var report weather.Report
+	if err != nil || json.Unmarshal([]byte(data), &report) != nil || !report.RainScreened || report.Days[0].Anomaly != weather.GaugeDisagreement {
+		t.Fatal(data, err)
+	}
+}
+
+func TestUnverifiedRainfall(t *testing.T) {
+	s := weather.Sources{Gauge: func(string, time.Time, time.Time) (map[string]cdec.GaugeDay, error) {
+		return map[string]cdec.GaugeDay{"2026-12-19": {MM: 25.654}}, nil
+	}}
+	out, err := invoke(t, s, "rainfall", "--location", "smith-river", "--days", "1")
+	if err != nil || !strings.Contains(out, "unverified_cdec") || !strings.Contains(out, "25.654") {
+		t.Fatal(out, err)
+	}
+}
